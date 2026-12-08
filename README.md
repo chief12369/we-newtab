@@ -80,7 +80,19 @@ scene.pkg ──► WebWallGL（HLSL→WebGL 转译 + 场景装配）──► c
 所以 `manifest.json` 声明了一个 sandbox 页面，它有独立 CSP 允许 eval；新标签页把 `scene.pkg` 的
 ArrayBuffer 通过 `postMessage` 传进去，渲染完回传状态。
 
-万一某个版本 CSP 仍然拦截，`sandbox.js` 会自动降级为「关闭脚本」重挂一次，画面不丢。
+**踩过的坑：沙箱是不透明源（opaque origin）**
+
+sandbox 页没有同源身份，有几个 Web 存储 API 一碰就抛 `SecurityError`，而且连 `typeof` 都不行：
+
+| API | 后果 | 处理 |
+|---|---|---|
+| `caches` | 渲染库探测缓存能力时直接抛异常，**所有场景壁纸都挂不上** | 遮成 `undefined`，库自动回落内存 Map |
+| `localStorage` | 壁纸脚本第一行 `var ls = localStorage` 就炸 | 换成内存 Storage 实现 |
+| `sessionStorage` | 同上 | 同上 |
+
+所以 `sandbox.html` 在加载引擎之前先跑一小段 shim。代价是缓存不跨标签页 —— 对壁纸来说无所谓。
+
+万一某个版本 CSP 仍然拦截 eval，`sandbox.js` 会自动降级为「关闭脚本」重挂一次，画面不丢。
 
 **数据存在哪**
 

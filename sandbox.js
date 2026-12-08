@@ -168,6 +168,14 @@ window.addEventListener('message', async (event) => {
       case 'ping':
         post({ type: 'pong', gen: generation });
         break;
+
+      case 'stats':
+        post({
+          type: 'stats',
+          gen: generation,
+          stats: inst && inst.stats ? safeInfo(inst.stats) : null,
+        });
+        break;
     }
   } catch (err) {
     fail(msg.type, err);

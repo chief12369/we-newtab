@@ -14,6 +14,45 @@
 </head>
 <body>
   <div id="host"></div>
+
+  <script>
+    /* 沙箱页是不透明源（opaque origin），有几样 Web 存储 API 一碰就抛 SecurityError：
+         - caches          → 渲染库用 typeof 探测，抛了就整个挂不上
+         - localStorage    → 壁纸 SceneScript 第一行就会读它
+         - sessionStorage  → 同上
+       这里在 vendor 脚本之前把它们"降级"成内存实现：
+       库和脚本都能照常用，只是不跨标签页持久化 —— 对壁纸来说完全够用。 */
+    (function () {
+      function shim(name, make) {
+        var alive = true;
+        try { void window[name]; } catch (e) { alive = false; }
+        if (alive) return;
+        try {
+          Object.defineProperty(window, name, {
+            value: make(), writable: true, configurable: true, enumerable: false,
+          });
+        } catch (e) { /* 遮不住就只能靠上层兜底 */ }
+      }
+
+      function memStore() {
+        var m = new Map();
+        return {
+          getItem: function (k) { return m.has(String(k)) ? m.get(String(k)) : null; },
+          setItem: function (k, v) { m.set(String(k), String(v)); },
+          removeItem: function (k) { m.delete(String(k)); },
+          clear: function () { m.clear(); },
+          key: function (i) { return Array.from(m.keys())[i] || null; },
+          get length() { return m.size; },
+        };
+      }
+
+      // caches：库检测到 undefined 会自动回落到内存 Map（它自己的设计）
+      shim('caches', function () { return undefined; });
+      shim('localStorage', memStore);
+      shim('sessionStorage', memStore);
+    })();
+  </script>
+
   <script src="vendor/webwallgl.global.min.js"></script>
   <script src="sandbox.js"></script>
 </body>
