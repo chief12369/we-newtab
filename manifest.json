@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "WE 新标签页 · Wallpaper Engine 动态壁纸",
+  "version": "1.0.0",
+  "description": "把 Wallpaper Engine 的壁纸搬进 Edge 新标签页。只在打开新标签页时渲染，关掉就彻底停止，无常驻进程。",
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "sandbox": {
+    "pages": ["sandbox.html"]
+  },
+  "permissions": ["unlimitedStorage"],
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval'; child-src 'self';"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

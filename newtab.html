@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>新标签页</title>
+<link rel="stylesheet" href="newtab.css" />
+</head>
+<body>
+
+  <!-- 壁纸层：真正的渲染发生在 sandbox 页里（允许 eval，SceneScript 才能跑） -->
+  <iframe id="view" src="sandbox.html" title="wallpaper" tabindex="-1"></iframe>
+
+  <!-- 压暗 / 模糊层 -->
+  <div id="scrim" class="scrim"></div>
+
+  <!-- 前景 UI -->
+  <main id="ui" class="ui" hidden>
+    <section class="clock-wrap">
+      <div id="greeting" class="greeting"></div>
+      <div id="clock" class="clock">--:--</div>
+      <div id="date" class="date"></div>
+    </section>
+
+    <form id="searchForm" class="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path fill="currentColor" d="M10 4a6 6 0 1 0 3.9 10.6l4.7 4.7 1.4-1.4-4.7-4.7A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/>
+      </svg>
+      <input id="searchInput" type="text" placeholder="搜索" spellcheck="false" />
+    </form>
+
+    <div class="hint" id="hint">按任意键开始搜索 · 右上角齿轮设置</div>
+  </main>
+
+  <!-- 右上角工具条 -->
+  <div id="tools" class="tools">
+    <button id="btnSettings" class="icon-btn" title="壁纸设置" aria-label="壁纸设置">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm8.4 3.5.9.7a1 1 0 0 1 .2 1.3l-1.7 2.9a1 1 0 0 1-1.2.4l-1.2-.5a7.6 7.6 0 0 1-1.6.9l-.2 1.3a1 1 0 0 1-1 .8h-3.4a1 1 0 0 1-1-.8l-.2-1.3a7.6 7.6 0 0 1-1.6-.9l-1.2.5a1 1 0 0 1-1.2-.4L3.3 16a1 1 0 0 1 .2-1.3l.9-.7a7.8 7.8 0 0 1 0-1.9l-.9-.7A1 1 0 0 1 3.3 10l1.7-2.9a1 1 0 0 1 1.2-.4l1.2.5a7.6 7.6 0 0 1 1.6-.9l.2-1.3a1 1 0 0 1 1-.8h3.4a1 1 0 0 1 1 .8l.2 1.3c.6.2 1.1.5 1.6.9l1.2-.5a1 1 0 0 1 1.2.4L21.3 10a1 1 0 0 1-.2 1.3l-.9.7a7.8 7.8 0 0 1 .2 1.5Z"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- 加载 / 错误状态 -->
+  <div id="status" class="status" hidden>
+    <div class="spinner"></div>
+    <div id="statusText" class="status-text">正在准备壁纸…</div>
+  </div>
+
+  <!-- 首次引导 -->
+  <div id="setup" class="modal" hidden>
+    <div class="modal-card">
+      <h1>先把壁纸搬进来</h1>
+      <p class="lead">
+        选择 Wallpaper Engine 的创意工坊目录，我从里面挑出所有壁纸。
+        <br /><span class="dim">你的壁纸库在这里：</span>
+      </p>
+      <code class="path">E:\SteamLibrary\steamapps\workshop\content\431960</code>
+      <p class="lead dim" style="margin-top:-12px;font-size:12.5px">
+        装在 C 盘的话是 <code style="font-family:inherit">C:\Program Files (x86)\Steam\steamapps\workshop\content\431960</code>
+      </p>
+
+      <button id="btnPickRoot" class="primary">选择创意工坊文件夹</button>
+      <button id="btnPickOne" class="ghost">或者，只导入单个壁纸文件夹</button>
+
+      <p class="foot dim">
+        壁纸会被复制进浏览器本地存储，只读、不上传、不联网。<br />
+        导入一次，以后每次打开新标签页直接读本地，不再需要 Steam 或 Wallpaper Engine。
+      </p>
+    </div>
+  </div>
+
+  <!-- 壁纸挑选 -->
+  <div id="picker" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="picker-head">
+        <h2 id="pickerTitle">选择一张壁纸</h2>
+        <button id="btnClosePicker" class="icon-btn small" title="关闭">✕</button>
+      </div>
+      <div id="pickerGrid" class="grid"></div>
+      <div id="pickerEmpty" class="empty" hidden>
+        这个文件夹里没找到能用的壁纸。<br />
+        <span class="dim">支持：场景壁纸（scene.pkg）和视频壁纸（mp4 / webm）。</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置抽屉 -->
+  <div id="drawer" class="drawer" hidden>
+    <div class="drawer-card">
+      <div class="picker-head">
+        <h2>设置</h2>
+        <button id="btnCloseDrawer" class="icon-btn small" title="关闭">✕</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-title">当前壁纸</div>
+          <div id="currentName" class="row-sub">—</div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="btnChange" class="ghost">换一张</button>
+        <button id="btnReimport" class="ghost">重新导入</button>
+      </div>
+
+      <hr />
+
+      <label class="row toggle">
+        <div>
+          <div class="row-title">显示时钟</div>
+          <div class="row-sub">大号时间 + 日期</div>
+        </div>
+        <input type="checkbox" id="optClock" checked />
+      </label>
+
+      <label class="row toggle">
+        <div>
+          <div class="row-title">显示搜索框</div>
+          <div class="row-sub">Bing 搜索，回车跳转</div>
+        </div>
+        <input type="checkbox" id="optSearch" checked />
+      </label>
+
+      <hr />
+
+      <div class="row col">
+        <div class="row-title">帧率上限</div>
+        <div class="row-sub">调低可以明显省电，尤其笔记本</div>
+        <div class="seg" id="segFps">
+          <button data-v="60">60</button>
+          <button data-v="30">30</button>
+          <button data-v="20">20</button>
+          <button data-v="10">10</button>
+        </div>
+      </div>
+
+      <div class="row col">
+        <div class="row-title">压暗 <span id="lblDim" class="val">18%</span></div>
+        <input type="range" id="optDim" min="0" max="80" value="18" />
+      </div>
+
+      <div class="row col">
+        <div class="row-title">模糊 <span id="lblBlur" class="val">0px</span></div>
+        <input type="range" id="optBlur" min="0" max="20" value="0" />
+        <div class="row-sub">模糊比较吃显卡，一般用压暗就够</div>
+      </div>
+
+      <hr />
+
+      <div class="row col">
+        <div class="row-title">壁纸脚本（SceneScript）</div>
+        <div class="row-sub">关掉更安全，但会失去壁纸里的交互动画</div>
+        <div class="seg" id="segScripts">
+          <button data-v="1">开启</button>
+          <button data-v="0">关闭</button>
+        </div>
+      </div>
+
+      <hr />
+
+      <div class="row col">
+        <div class="row-title">本地存储占用</div>
+        <div id="storageInfo" class="row-sub">—</div>
+        <button id="btnClear" class="danger">清空所有已导入壁纸</button>
+      </div>
+
+      <p class="foot dim">
+        壁纸只在「新标签页打开时」渲染。切走标签页会立即暂停，<br />
+        关掉标签页或浏览器则彻底停止 —— 没有后台进程，也不占用 GPU。
+      </p>
+    </div>
+  </div>
+
+  <script src="newtab.js"></script>
+</body>
+</html>
