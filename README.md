@@ -10,7 +10,7 @@
 ▶ [看 13 秒演示片](promo.mp4)
 
 ```bash
-git clone https://github.com/<your-name>/we-newtab.git
+git clone https://github.com/chief12369/we-newtab.git
 # Edge / Chrome → 扩展管理页 → 开发人员模式 → 加载已解压的扩展程序 → 选这个文件夹
 ```
 
