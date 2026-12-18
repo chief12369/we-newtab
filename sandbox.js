@@ -176,6 +176,16 @@ window.addEventListener('message', async (event) => {
           stats: inst && inst.stats ? safeInfo(inst.stats) : null,
         });
         break;
+
+      case 'capture': {
+        // 抓一帧当前画面，父页存起来当"下次打开时的占位图"
+        let url = null;
+        if (inst && typeof inst.captureAsync === 'function') {
+          try { url = await inst.captureAsync(1920); } catch (_) { url = null; }
+        }
+        post({ type: 'captured', gen: msg.gen, dataUrl: url || null });
+        break;
+      }
     }
   } catch (err) {
     fail(msg.type, err);

@@ -27,6 +27,19 @@ html, body {
 }
 
 /* ── 壁纸层 ───────────────────────────────────────────── */
+/* 占位图：壁纸就绪前先显示的一张静态画面（缓存的渲染首帧，没有就用预览图） */
+.poster {
+  position: fixed;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity .45s ease, filter .25s ease;
+  pointer-events: none;
+}
+.poster.show { opacity: 1; }
+
 #view {
   position: fixed;
   inset: 0;

@@ -7,6 +7,10 @@
 </head>
 <body>
 
+  <!-- 占位图：上次渲染好的首帧（或作者预览图）。壁纸真正就绪之前先顶上，
+       避免每次开新标签页都黑屏 + 转圈 -->
+  <div id="poster" class="poster" aria-hidden="true"></div>
+
   <!-- 壁纸层：真正的渲染发生在 sandbox 页里（允许 eval，SceneScript 才能跑） -->
   <iframe id="view" src="sandbox.html" title="wallpaper" tabindex="-1"></iframe>
 

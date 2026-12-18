@@ -37,6 +37,7 @@ const $ = (id) => document.getElementById(id);
 
 const els = {
   view: $('view'),
+  poster: $('poster'),
   scrim: $('scrim'),
   ui: $('ui'),
   greeting: $('greeting'),
@@ -65,6 +66,69 @@ let pendingLoad = null;
 let mountGen = 0;
 let previewUrls = [];
 let pickerHandles = [];
+
+/* 占位图与首帧缓存 */
+let posterUrl = null;          // 当前显示中的占位图 objectURL
+let currentRec = null;         // 当前挂载的壁纸记录（捕获首帧后写回用）
+let captureTimer = 0;
+
+/* ==========================================================================
+   占位图：让"打开新标签页"看起来是瞬时的
+
+   实时壁纸要等 pkg 解析 + GPU 出首帧（~1s）。这段时间先显示一张静态图：
+   优先用上次渲染出的首帧（跟实时画面逐像素一致，交叉淡入看不出接缝），
+   没有就用导入时留的作者预览图。两者都没有才退回转圈。
+   ========================================================================== */
+function showPoster(rec) {
+  const blob = (rec && (rec.poster || rec.preview)) || null;
+  if (!blob) return false;
+
+  let url;
+  try { url = URL.createObjectURL(blob); } catch (_) { return false; }
+
+  const prev = posterUrl;
+  posterUrl = url;
+  els.poster.style.backgroundImage = 'url("' + url + '")';
+  els.poster.style.filter = settings.blur > 0 ? 'blur(' + settings.blur + 'px)' : 'none';
+  // 下一帧再加 show，保证 opacity 过渡从 0 开始
+  requestAnimationFrame(() => {
+    if (posterUrl === url) els.poster.classList.add('show');
+  });
+  if (prev) { try { URL.revokeObjectURL(prev); } catch (_) {} }
+  return true;
+}
+
+function clearPoster() {
+  els.poster.classList.remove('show');
+  const u = posterUrl;
+  posterUrl = null;
+  // 等 opacity 过渡走完再清背景、释放内存
+  setTimeout(() => {
+    if (posterUrl) return;
+    els.poster.style.backgroundImage = '';
+    if (u) { try { URL.revokeObjectURL(u); } catch (_) {} }
+  }, 520);
+}
+
+/** 就绪一小会儿后，抓一帧存下来当"下次的首帧"，只抓一次 */
+function schedulePosterCapture(gen, rec) {
+  clearTimeout(captureTimer);
+  if (!rec || rec.poster) return;          // 已有缓存帧
+  captureTimer = setTimeout(() => {
+    if (gen !== mountGen) return;
+    sendToSandbox({ type: 'capture', gen });
+  }, 1500);
+}
+
+async function savePoster(rec, dataUrl) {
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    if (!blob || blob.size < 512) return;
+    const updated = Object.assign({}, rec, { poster: blob });
+    await dbPut(STORE_WP, updated);
+    if (currentRec && currentRec.id === rec.id) currentRec = updated;
+  } catch (_) { /* 存不下就算了，下次继续用预览图 */ }
+}
 
 /* ==========================================================================
    IndexedDB
@@ -160,6 +224,7 @@ function applySettings() {
   els.hint.style.display = settings.search ? '' : 'none';
   els.scrim.style.opacity = String(settings.dim / 100);
   els.view.style.filter = settings.blur > 0 ? `blur(${settings.blur}px)` : 'none';
+  els.poster.style.filter = settings.blur > 0 ? `blur(${settings.blur}px)` : 'none';
 
   // 抽屉内的控件回填
   $('optClock').checked = settings.clock;
@@ -215,6 +280,16 @@ window.addEventListener('message', (event) => {
       if (msg.gen !== mountGen) return;
       els.view.classList.add('ready');
       hideStatus();
+      // 实时画面淡入完成后，再把底下的占位图撤掉
+      setTimeout(() => {
+        if (msg.gen === mountGen) clearPoster();
+      }, 540);
+      schedulePosterCapture(msg.gen, currentRec);
+      break;
+
+    case 'captured':
+      if (msg.gen !== mountGen) return;
+      if (msg.dataUrl && currentRec) savePoster(currentRec, msg.dataUrl);
       break;
 
     case 'loading':
@@ -276,9 +351,13 @@ async function applyRecord(rec) {
   mountGen++;
   const gen = mountGen;
   pendingLoad = null;
+  currentRec = rec;
 
   els.view.classList.remove('ready');
-  showStatus('正在准备壁纸…');
+
+  // 有占位图就直接顶上（看起来是瞬时的）；没有才展示转圈
+  if (showPoster(rec)) hideStatus();
+  else showStatus('正在准备壁纸…');
 
   const run = async () => {
     try {
@@ -365,6 +444,18 @@ async function readPreview(dirHandle) {
       const fh = await dirHandle.getFileHandle(name);
       const file = await fh.getFile();
       if (file.size > 0) return URL.createObjectURL(file);
+    } catch (_) {}
+  }
+  return null;
+}
+
+/** 同上的"返回文件本身"版本 —— 导入时存一份，当占位图兜底 */
+async function readPreviewBlob(dirHandle) {
+  for (const name of ['preview.jpg', 'preview.png', 'preview.webp']) {   // gif 动图不存，静态图够了
+    try {
+      const fh = await dirHandle.getFileHandle(name);
+      const file = await fh.getFile();
+      if (file.size > 0 && file.size < 8 * 1048576) return file;
     } catch (_) {}
   }
   return null;
@@ -554,6 +645,9 @@ async function importAndApply(info) {
       rec.media = await fh.getFile();
       rec.size = rec.media.size;
     }
+
+    // 留一份作者预览图，当"首帧还没抓出来"时的占位图
+    try { rec.preview = await readPreviewBlob(info.dirHandle); } catch (_) {}
 
     await dbPut(STORE_WP, rec);
     currentId = rec.id;
